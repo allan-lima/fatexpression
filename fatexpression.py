@@ -89,7 +89,7 @@ features
 
   - evaluate: words are processed by unresolved events "evaluates" recorded addEvaluate().
 
-    >> def test(text, args, argCount):
+    >> def test(text, args):
     >>     if text == 'y':
     >>         return 3
 
@@ -147,6 +147,7 @@ ttParenthesisOpen, ttParenthesisClose, ttRelation, ttBoolean = range(10)
 
 eoInternalFirst, eoEventFirst = 0, 1
 
+
 class ExpToken:
     """Class used by TExpParser and TExpNode for breaking text into tokens and building a syntax tree"""
     def __init__(self, tokenText='', tokenType=ttNone):
@@ -166,12 +167,16 @@ class ExpParser:
         return self._tokens
 
     def addVariables(self, variables):
+
         if isinstance(variables, str):
-            self.addVariables(variables.split(';'))
-        elif isinstance(variables, dict):
+            for key, value in [s.split('=') for s in variables.split(';')]:
+                self._variables[key.strip().lower()] = float(value)
+
+        if isinstance(variables, dict):
             for key, value in variables.items():
                 self._variables[key.strip().lower()] = float(value)
-        else:
+
+        if isinstance(variables, list):
             for key, value in [s.split('=') for s in variables]:
                 self._variables[key.strip().lower()] = float(value)
 
@@ -295,9 +300,9 @@ class ExpParser:
         self._pos = 0
         return self.readNextToken()
 
-
 class ExpNode:
     """syntax-tree node. this engine uses a bit upgraded binary-tree"""
+    
     def __init__(self, owner, parentNode, tokens):
         self.owner  = owner
         self.parent = parentNode
@@ -406,6 +411,7 @@ class ExpNode:
     def _splitToChildren(self, tokenIndex):
 
         iTokenCount = self.tokenCount
+
         left  = []
         rigth = []
 
@@ -427,6 +433,7 @@ class ExpNode:
 
     def _findLSOTI(self):
         """Least Significant Operation Token Index"""
+
         def posArray(substr, aString):
             result = -1
             for i, s in enumerate(aString):
@@ -465,12 +472,14 @@ class ExpNode:
 
         if iPriorityBoolean > -1:
             return iBoolean
-        elif iPriorityRelation > -1:
+
+        if iPriorityRelation > -1:
             return iPriorityRelation
-        elif iPriorityOperation > -1:
+
+        if iPriorityOperation > -1:
             return iOperation
-        else:
-            return -1
+
+        return -1
 
     def build(self):
 
@@ -531,6 +540,7 @@ class ExpNode:
     def calculate(self):
 
         result = 0
+
         if self.tokenCount != 1:
             return result
 
@@ -546,6 +556,7 @@ class ExpNode:
             result = float(token.tokenText)
 
         elif token.tokenType == ttString:
+
             if token.tokenText.lower() == 'true':
                 result = 1
             elif token.tokenText.lower() == 'false':
@@ -554,8 +565,10 @@ class ExpNode:
                 result = self.evaluate()
 
         elif token.tokenType == ttOperation:
+
             if token.tokenText == '+':
                 result = self.childLeft[0].asFloat() + self.childRight[0].asFloat()
+
             elif token.tokenText == '-':
                 if len(self.childLeft) == 0 and len(self.childRight) == 1:
                     result = self.childRight[0].calculate()*(-1)
@@ -570,7 +583,7 @@ class ExpNode:
             elif token.tokenText == '%':  # module
                 result = int(self.childLeft[0].asFloat()) % int(self.childRight[0].asFloat())
             elif token.tokenText == '!':
-                result = int(math.factorial(self.childLeft[0].asFloat()))
+                result = int(math.factorial(self.childLeft[0].asInteger()))
             elif token.tokenText == '~':
                 if int(self.childRight[0].asFloat()) == 1:
                     result = 0
@@ -578,6 +591,7 @@ class ExpNode:
                     result = 1
 
         elif token.tokenType == ttBoolean:
+
             left  = self.childLeft[0].asFloat()
             rigth = self.childRight[0].asFloat()
 
@@ -589,6 +603,7 @@ class ExpNode:
                 result = 1
 
         elif token.tokenType == ttRelation:
+            
             left  = self.childLeft[0].calculate()
             rigth = self.childRight[0].calculate()
 
@@ -598,7 +613,7 @@ class ExpNode:
                 result = 1
             elif token.tokenText == '<=' and left >= rigth:
                 result = 1
-            elif token.tokenText == '>=' and lefft >= rigth:
+            elif token.tokenText == '>=' and left >= rigth:
                 result = 1
             elif token.tokenText == '<>' and left != rigth:
                 result = 1
@@ -610,12 +625,14 @@ class ExpNode:
     def asFloat(self):
         return float(self.calculate())
 
+    def asInteger(self):
+        return int(self.calculate())
 
 class ExpFunction:
 
     def __init__(self, owner):
         self.owner = owner
-        self.text = '' # AsString texto completo da funÃ§Ã£o
+        self.text = '' # AsString texto completo da função
         self.head = ''
         self.name = ''
         self.function = ''
@@ -639,6 +656,7 @@ class ExpFunction:
         parser = ExpParser(self.function)
 
         token = parser.readFirstToken()
+
         while token:
             token = parser.readNextToken()
 
@@ -648,15 +666,18 @@ class ExpFunction:
         return tree.calculate()
 
     def evalArgs(self, text, args):
+
         for index, value in enumerate(self.args):
             if value.lower() == text.lower():
                 return self.values[index]
+        
         if isinstance(self.owner, FatExpression):
             return self.owner.evaluate(text, args)
-        else:
-            return 0
+        
+        return 0
 
     def _setHeader(self, value):
+
         self.args = []
         self.head = value
         self.name = ''
@@ -720,6 +741,7 @@ class ExpFunction:
 
         self._setHeader(head)
 
+
 class FatExpression(object):
 
     def __init__(self):
@@ -750,7 +772,8 @@ class FatExpression(object):
 
             if text.strip() == '':
                 continue
-            elif ':' in text:
+
+            if ':' in text:
                 variable, expression = [s.strip() for s in text.split(':')]
             else:
                 variable, expression = ('', text.strip())
@@ -759,6 +782,7 @@ class FatExpression(object):
             self.expParser.validate()
 
             token = self.expParser.readFirstToken()
+
             while token:
                 token = self.expParser.readNextToken()
 
@@ -772,8 +796,6 @@ class FatExpression(object):
 
             self.expParser._setVariable(variable, value)
 
-        self.expParser._variables = {}
-
     def findFunction(self, name):
         for f in self.functions:
             function = ExpFunction(self)
@@ -782,7 +804,9 @@ class FatExpression(object):
                 return function
 
     def evaluate(self, text, args):
+
         text = text.strip().lower()
+
         if self.evaluateOrder == eoEventFirst:
             for evaluate in self._evaluates:
                 value = evaluate(text, args)
@@ -790,10 +814,12 @@ class FatExpression(object):
                     return value
 
         value = self.expParser.findVariable(text)
+
         if value:
             return value
 
         function = self.findFunction(text)
+        
         if function:
             return function.call(args)
 
@@ -811,7 +837,8 @@ class FatExpression(object):
         self.compile()
         return self._value
 
-    def getBoolean(self):
+    @property
+    def as_bool(self):
         return bool(self.value)
 
     def getInteger(self):
@@ -837,6 +864,7 @@ class FatExpression(object):
 
     @text.setter
     def text(self, value):
+        value = '' if not value else value
         self.compiled = False
         if isinstance(value, list):
             self._text = value[:]
@@ -857,29 +885,42 @@ class FatExpression(object):
             errorParameter(1)
             return abs(args[0])
 
-        elif text == 'frac':
+        if text == 'frac':
             errorParameter(1)
             return args[0] - int(args[0])
 
-        elif text == 'max':
+        if text == 'max':
             return max(args)
 
-        elif text == 'min':
+        if text == 'max1':  # mesmo que max
+            return max(args)
+        
+        if text == 'max2':  # retorna o segundo maior
+            if len(args) > 1:
+                _args = args.copy()
+                maior = max(_args)
+                index = _args.index(maior)
+                _args.pop(index)
+                return max(_args)
+            else:
+                return args[0]
+
+        if text == 'min':
             return min(args)
 
-        elif text == 'mod':
+        if text == 'mod':
             errorParameter(2);
             return math.fmod(int(args[0]), int(args[1]))
 
-        elif text == 'round':
+        if text == 'round':
             if argCount == 1:
                 return round(args[0], 2)
-            elif argCount == 2:
+            if argCount == 2:
                 return round(args[0], int(args[1]))
             else:
                 errorParameter()
 
-        elif text == 'sign':
+        if text == 'sign':
             errorParameter(1);
             if args[0] == abs(args[0]):
                 return 1
@@ -888,60 +929,61 @@ class FatExpression(object):
             else:
                 return -1
 
-        elif text == 'sqrt': # Returns the square root of X.
+        if text == 'sqrt': # Returns the square root of X.
             errorParameter(1)
             return math.sqrt(args[0])
 
-        elif text == 'sin':  # Returns the sine of the angle in radians.
+        if text == 'sin':  # Returns the sine of the angle in radians.
             errorParameter(1)
             return math.sin(args[0])
 
-        elif text == 'cos':  # Calculates the cosine of an angle.
+        if text == 'cos':  # Calculates the cosine of an angle.
             errorParameter(1);
             return math.cos(args[0])
 
-        elif text == 'tan':
+        if text == 'tan':
             errorParameter(1)
             return math.tan(args[0])
 
-        elif text == 'atan':  # Calculates the arctangent of a given number.
+        if text == 'atan':  # Calculates the arctangent of a given number.
             errorParameter(1)
             return math.atan(args[0])
 
-        elif text == 'log':   # Returns the natural log of a real expression.
+        if text == 'log':   # Returns the natural log of a real expression.
             errorParameter(1)
             return math.log(args[0])
 
-        elif text == 'exp':   # Returns the exponential of X.
+        if text == 'exp':   # Returns the exponential of X.
             errorParameter(1)
             return math.exp(args[0])
 
-        elif text == 'sum':
+        if text == 'sum':
             return sum(args)
 
-        elif text == 'trunc':
+        if text == 'trunc':
             errorParameter(1)
             return math.trunc(args[0])
 
-        elif text == 'and':
+        if text == 'and':
             for b in args:
               if not bool(b):
                   return 0
             return 1
 
-        elif text == 'or':
+        if text == 'or':
             for b in args:
               if bool(b):
                   return 0
             return 1
 
-        elif text == 'if':
+        if text == 'if':
             errorParameter(3)
             if bool(args[0]):
                 return args[1]
             else:
                 return args[2]
 
-        elif text == 'random':
+        if text == 'random':
             errorParameter(0);
             return random.random()
+

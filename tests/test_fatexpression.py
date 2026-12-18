@@ -4,7 +4,7 @@
 Classe de testes da classe FatExpression
 """
 
-import fatexpression
+from fatexpression import FatExpression
 import unittest
 
 def processo(text, args):
@@ -15,10 +15,12 @@ class TestFatExpression(unittest.TestCase):
 
     def start(self, text):
         self.exp.text = text
-        return self.exp.value
+        value = self.exp.value
+        print(text, ' = ', value)
+        return value
 
     def setUp(self):
-        self.exp = fatexpression.FatExpression()
+        self.exp = FatExpression()
         self.exp.addEvaluate(processo)
         self.exp.addVariables({'c':30, 'd':20})
         self.exp.addFunctions(['x(a,b)=a*b', 'x2(a)=a'])
